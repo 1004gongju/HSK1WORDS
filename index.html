@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>신HSK 1급 30문제 챌린지</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&family=Noto+Sans+SC:wght@900&display=swap" rel="stylesheet">
+    <style>
+        :root { --main-blue: #1a365d; --sub-blue: #2b6cb0; --bg-yellow: #fffaf0; --correct: #48bb78; --wrong: #f56565; }
+        
+        body { margin: 0; background-color: var(--bg-yellow); font-family: 'Noto Sans KR', sans-serif; text-align: center; -webkit-font-smoothing: antialiased; }
+        
+        #overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--main-blue); color: white; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 100; }
+        .input-box { padding: 15px; border-radius: 10px; border: none; width: 70%; max-width: 300px; font-size: 1.1rem; text-align: center; margin-bottom: 20px; }
+        .btn-main { background: #ed8936; color: white; border: none; padding: 15px 40px; border-radius: 10px; font-size: 1.2rem; font-weight: bold; cursor: pointer; }
+        
+        header { background: var(--main-blue); color: white; padding: 15px; position: sticky; top: 0; z-index: 10; }
+        .container { padding: 20px; max-width: 450px; margin: 0 auto; display: none; }
+        
+        /* 통계 바 */
+        .stats-bar { display: flex; justify-content: space-around; background: white; padding: 12px; border-radius: 10px; margin-bottom: 15px; font-size: 0.9rem; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .stats-bar b { font-weight: bold; }
+
+        /* 퀴즈 카드 & 중국어 폰트 */
+        .quiz-card { background: white; border-radius: 20px; padding: 50px 10px; box-shadow: 0 8px 15px rgba(0,0,0,0.1); margin-bottom: 15px; border: 1px solid #e2e8f0; }
+        .q-char { font-size: 5.5rem; font-weight: 900; color: #1a365d; line-height: 1.1; font-family: 'Noto Sans SC', sans-serif; letter-spacing: -1px; }
+        .q-pinyin { color: #e53e3e; font-size: 1.4rem; min-height: 2rem; margin-top: 15px; }
+
+        /* 선택 버튼 */
+        .opt-btn { width: 100%; padding: 18px; border-radius: 15px; border: 2px solid #edf2f7; background: white; font-size: 1.2rem; font-weight: 700; margin-bottom: 12px; cursor: pointer; transition: 0.1s; font-family: inherit; }
+        .opt-btn.correct { background: var(--correct) !important; color: white; border-color: var(--correct); }
+        .opt-btn.wrong { background: var(--wrong) !important; color: white; border-color: var(--wrong); }
+
+        /* 랭킹 섹션 복구 */
+        .rank-section { margin-top: 25px; background: white; padding: 15px; border-radius: 15px; text-align: left; border: 1px solid #ddd; }
+        .rank-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; font-size: 0.95rem; color: #444; }
+        .rank-item.my { color: var(--sub-blue); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="overlay">
+        <h1 id="overlay-title" style="font-weight: 700;">신HSK 1급 30문제 대결</h1>
+        <div id="setup-area">
+            <input type="text" id="nickname-input" class="input-box" placeholder="닉네임 입력 (최대 8자)" maxlength="8">
+            <button class="btn-main" onclick="startGame()">도전 시작!</button>
+        </div>
+        <div id="result-area" style="display:none; text-align:center;">
+            <h2 id="final-score-text"></h2>
+            <button class="btn-main" onclick="location.reload()">다시 도전하기</button>
+        </div>
+    </div>
+
+    <header><h1 style="margin:0; font-size: 1.1rem; font-weight: 700;">HSK 실시간 랭킹전</h1></header>
+
+    <div class="container" id="main-app">
+        <div class="stats-bar">
+            <div style="color:var(--correct)">정답: <b id="s-correct">0</b></div>
+            <div style="color:var(--wrong)">오답: <b id="s-wrong">0</b></div>
+            <div style="color:var(--sub-blue)">진행: <b id="s-count">0</b>/30</div>
+        </div>
+
+        <div class="quiz-card">
+            <div id="q-char" class="q-char">...</div>
+            <div id="q-pinyin" class="q-pinyin"></div>
+        </div>
+
+        <div id="options-container"></div>
+
+        <div class="rank-section">
+            <h3 style="margin:0 0 10px 0; font-size: 1rem; color: var(--main-blue); font-weight: 700;">📊 참여자 랭킹 (Top 10)</h3>
+            <div id="rank-list">로딩 중...</div>
+        </div>
+    </div>
+
+    <script>
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyIUBkVRyKuidQ3rqL3GEVB9mWRcV7ZcOKYDFN4GLWX9aEKBXGYksmd3whomibMptKazg/exec"; 
+        
+        const wordBank = [
+            {c:"爱",p:"ài",m:"사랑하다"},{c:"八",p:"bā",m:"팔"},{c:"爸爸",p:"bàba",m:"아빠"},{c:"北京",p:"Běijīng",m:"베이징"},{c:"杯子",p:"beizi",m:"컵"},{c:"本",p:"běn",m:"책/공책"},{c:"不",p:"bù",m:"아니다"},{c:"不客气",p:"búkèqi",m:"천만에요"},{c:"菜",p:"cài",m:"요리/채소"},{c:"茶",p:"chá",m:"차"},{c:"吃",p:"chi",m:"먹다"},{c:"出租车",p:"chūzūchē",m:"택시"},{c:"大",p:"dà",m:"크다"},{c:"打电话",p:"dǎdiànhuà",m:"전화하다"},{c:"的",p:"de",m:"~의"},{c:"电脑",p:"diànnǎo",m:"컴퓨터"},{c:"电视",p:"diànshì",m:"TV"},{c:"电影",p:"diànyǐng",m:"영화"},{c:"东西",p:"dōngxi",m:"물건"},{c:"都",p:"dōu",m:"모두"},{c:"读",p:"dú",m:"읽다"},{c:"对不起",p:"duibuqi",m:"미안합니다"},{c:"多",p:"duō",m:"많다"},{c:"多少",p:"duōshǎo",m:"얼마나/약간"},{c:"二",p:"èr",m:"2"},{c:"儿子",p:"érzi",m:"아들"},{c:"饭店",p:"fàndiàn",m:"식당/호텔"},{c:"饭馆",p:"fànguǎn",m:"식당"},{c:"飞机",p:"feiji",m:"비행기"},{c:"分钟",p:"fēnzhōng",m:"분"},{c:"高兴",p:"gāoxìng",m:"기쁘다"},{c:"个",p:"gè",m:"개/명"},{c:"工作",p:"gōngzuò",m:"일/직업"},{c:"狗",p:"gou",m:"개"},{c:"汉语",p:"Hànyǔ",m:"중국어"},{c:"好",p:"hǎo",m:"좋다"},{c:"和",p:"hé",m:"~와/그리고"},{c:"喝",p:"he",m:"마시다"},{c:"很",p:"hěn",m:"매우"},{c:"后面",p:"hòumiàn",m:"뒤"},{c:"回",p:"huí",m:"돌아가다"},{c:"会",p:"huì",m:"할 수 있다"},{c:"火车站",p:"huǒchēzhàn",m:"기차역"},{c:"几",p:"jǐ",m:"몇"},{c:"家",p:"jiā",m:"집"},{c:"叫",p:"jiào",m:"~라고 부르다"},{c:"今天",p:"jīntiān",m:"오늘"},{c:"九",p:"jiǔ",m:"9"},{c:"开",p:"kāi",m:"열다/운전하다"},{c:"看",p:"kàn",m:"보다"},{c:"看见",p:"kànjiàn",m:"보이다"},{c:"块",p:"kuài",m:"조각/위안(돈)"},{c:"来",p:"lái",m:"오다"},{c:"老师",p:"lǎoshī",m:"선생님"},{c:"了",p:"le",m:"(변화/완료)"},{c:"冷",p:"lěng",m:"춥다"},{c:"리",p:"lǐ",m:"안"},{c:"零",p:"líng",m:"영(0)"},{c:"六",p:"liù",m:"6"},{c:"吗",p:"ma",m:"(의문 조사)"},{c:"买",p:"mǎi",m:"사다"},{c:"妈妈",p:"māma",m:"엄마"},{c:"猫",p:"māo",m:"고양이"},{c:"没",p:"méi",m:"없다"},{c:"没关系",p:"méiguānxi",m:"괜찮습니다"},{c:"米饭",p:"mǐfàn",m:"쌀밥"},{c:"明天",p:"míngtiān",m:"내일"},{c:"名字",p:"míngzi",m:"이름"},{c:"那",p:"nà",m:"저것/그것"},{c:"哪",p:"nǎ",m:"어느 것"},{c:"呢",p:"ne",m:"(의사 전달)"},{c:"能",p:"néng",m:"할 수 있다"},{c:"你",p:"nǐ",m:"너"},{c:"你的",p:"nǐde",m:"너의 것"},{c:"年",p:"nián",m:"년/해"},{c:"女儿",p:"nǚ'ér",m:"딸"},{c:"朋友",p:"péngyou",m:"친구"},{c:"漂亮",p:"piàoliang",m:"예쁘다"},{c:"苹果",p:"píngguǒ",m:"사과"},{c:"七",p:"qī",m:"7"},{c:"钱",p:"qián",m:"돈"},{c:"前面",p:"qiánmiàn",m:"앞"},{c:"请",p:"qǐng",m:"청하다"},{c:"去",p:"qù",m:"가다"},{c:"热",p:"rè",m:"덥다"},{c:"人",p:"rén",m:"사람"},{c:"认识",p:"rènshi",m:"알다/인식하다"},{c:"日",p:"rì",m:"일(日)"},{c:"三",p:"sān",m:"3"},{c:"上",p:"shàng",m:"위/오르다"},{c:"商店",p:"shāngdiàn",m:"상점"},{c:"上午",p:"shàngwǔ",m:"오전"},{c:"少",p:"shǎo",m:"적다"},{c:"谁",p:"shéi",m:"누구"},{c:"什么",p:"shénme",m:"무엇"},{c:"十",p:"shí",m:"10"},{c:"是",p:"shì",m:"~이다"},{c:"时候",p:"shíhou",m:"때/시간"},{c:"书",p:"shū",m:"책"},{c:"水",p:"shuǐ",m:"물"},{c:"水果",p:"shuǐguǒ",m:"과일"},{c:"睡觉",p:"shuìjiào",m:"잠자다"},{c:"说话",p:"shuōhuà",m:"말하다"},{c:"四",p:"sì",m:"4"},{c:"岁",p:"suì",m:"살/세"},{c:"他",p:"tā",m:"그"},{c:"她",p:"tā",m:"그녀"},{c:"他的",p:"tāde",m:"그의 것"},{c:"她的",p:"tāde",m:"그녀의 것"},{c:"太",p:"tài",m:"너무/매우"},{c:"他们",p:"tāmen",m:"그들"},{c:"他们的",p:"tāmende",m:"그들의 것"},{c:"天气",p:"tiānqì",m:"날씨"},{c:"听",p:"tīng",m:"듣다"},{c:"同学",p:"tóngxué",m:"학우/동창"},{c:"喂",p:"wéi",m:"여보세요"},{c:"我",p:"wǒ",m:"나"},{c:"我的",p:"wǒde",m:"나의 것"},{c:"우리",p:"wǒmen",m:"우리"},{c:"우리의",p:"wǒmende",m:"우리의 것"},{c:"五",p:"wǔ",m:"5"},{c:"下",p:"xià",m:"아래/내리다"},{c:"想",p:"xiǎng",m:"생각하다"},{c:"先生",p:"xiānsheng",m:"선생님/씨"},{c:"现在",p:"xiànzài",m:"지금"},{c:"小",p:"xiǎo",m:"작다"},{c:"小姐",p:"xiǎojiě",m:"아가씨"},{c:"下午",p:"xiàwǔ",m:"오후"},{c:"下雨",p:"xiàyǔ",m:"비오다"},{c:"写",p:"xiě",m:"쓰다"},{c:"些",p:"xiē",m:"약간/조금"},{c:"谢谢",p:"xièxie",m:"감사하다"},{c:"喜欢",p:"xǐhuan",m:"좋아하다"},{c:"星期",p:"xīngqī",m:"요일/주일"},{c:"学生",p:"xuésheng",m:"학생"},{c:"学习",p:"xuéxí",m:"공부하다"},{c:"学校",p:"xuéxiào",m:"학교"},{c:"一",p:"yī",m:"1"},{c:"衣服",p:"yīfu",m:"옷"},{c:"医生",p:"yīshēng",m:"의사"},{c:"医院",p:"yīyuàn",m:"병원"},{c:"椅子",p:"yǐzi",m:"의자"},{c:"有",p:"yǒu",m:"있다"},{c:"月",p:"yuè",m:"월/달"},{c:"在",p:"zài",m:"있다/재직하다"},{c:"再见",p:"zàijiàn",m:"또 만나요"},{c:"怎么",p:"zěnme",m:"어떻게"},{c:"怎么样",p:"zěnmeyàng",m:"어떠하다"},{c:"这",p:"zhè",m:"이것/여기"},{c:"中国",p:"Zhōngguó",m:"중국"},{c:"中午",p:"zhōngwǔ",m:"정오/낮"},{c:"住",p:"zhù",m:"살다/거주하다"},{c:"桌子",p:"zhuōzi",m:"책상/탁자"},{c:"字",p:"zì",m:"글자"},{c:"做",p:"zuò",m:"하다"},{c:"坐",p:"zuò",m:"앉다"},{c:"昨天",p:"zuótiān",m:"어제"}
+        ];
+
+        const cleanWordBank = wordBank.filter(w => !/[ㄱ-ㅎ|ㅏ-ㅣ|가-힣]/.test(w.c));
+        let score = 0, wrongCount = 0, quizCount = 0, nickname = "", sessionWords = [];
+
+        async function startGame() {
+            nickname = document.getElementById('nickname-input').value.trim();
+            if(!nickname) return alert("닉네임을 입력하세요!");
+            sessionWords = [...cleanWordBank].sort(() => Math.random() - 0.5).slice(0, 30);
+            document.getElementById('overlay').style.display = 'none';
+            document.getElementById('main-app').style.display = 'block';
+            updateRank(); 
+            nextQuiz();
+        }
+
+        function nextQuiz() {
+            if (quizCount >= 30) return endGame();
+            document.getElementById('q-pinyin').innerText = "";
+            let current = sessionWords[quizCount];
+            document.getElementById('q-char').innerText = current.c;
+            let choices = [current.m];
+            while(choices.length < 3) {
+                let opt = cleanWordBank[Math.floor(Math.random() * cleanWordBank.length)].m;
+                if(!choices.includes(opt)) choices.push(opt);
+            }
+            choices.sort(() => Math.random() - 0.5);
+            const container = document.getElementById('options-container');
+            container.innerHTML = "";
+            choices.forEach(choice => {
+                const btn = document.createElement('button');
+                btn.className = 'opt-btn'; btn.innerText = choice;
+                btn.onclick = () => {
+                    document.querySelectorAll('.opt-btn').forEach(b => b.disabled = true);
+                    quizCount++;
+                    document.getElementById('s-count').innerText = quizCount;
+                    if(choice === current.m) { btn.classList.add('correct'); score++; document.getElementById('s-correct').innerText = score; }
+                    else { btn.classList.add('wrong'); wrongCount++; document.getElementById('s-wrong').innerText = wrongCount; }
+                    document.getElementById('q-pinyin').innerText = current.p;
+                    setTimeout(nextQuiz, 800);
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        async function endGame() {
+            document.getElementById('main-app').style.display = 'none';
+            document.getElementById('overlay').style.display = 'flex';
+            document.getElementById('setup-area').style.display = 'none';
+            document.getElementById('result-area').style.display = 'block';
+            document.getElementById('overlay-title').innerText = "결과 발표";
+            document.getElementById('final-score-text').innerText = `${nickname}님,\n30문제 중 ${score}문제를 맞혔습니다!`;
+            try {
+                fetch(`${SCRIPT_URL}?nickname=${encodeURIComponent(nickname)}&score=${score}`, { method: 'GET', mode: 'no-cors' });
+                setTimeout(updateRank, 1500);
+            } catch(e) { console.error(e); }
+        }
+
+        async function updateRank() {
+            try {
+                const res = await fetch(`${SCRIPT_URL}?action=getRank`, { mode: 'cors' });
+                const data = await res.json();
+                data.sort((a, b) => b[1] - a[1]);
+                let html = "";
+                data.slice(0, 10).forEach((user, i) => {
+                    let isMy = (user[0] === nickname) ? " my" : "";
+                    html += `<div class="rank-item${isMy}"><span>${i+1}위 ${user[0]}</span><span>${user[1]}점</span></div>`;
+                });
+                document.getElementById('rank-list').innerHTML = html || "첫 도전 기록이 없습니다.";
+            } catch(e) { document.getElementById('rank-list').innerHTML = "오프라인 모드"; }
+        }
+    </script>
+</body>
+</html>
